@@ -18,6 +18,7 @@ from dz1_starter import (
     create_equipment,
 )
 
+
 class TestMoney(unittest.TestCase):
     def test_str_and_addition(self) -> None:
         m1 = Money(Decimal("25.00"), "EUR")
@@ -29,9 +30,10 @@ class TestMoney(unittest.TestCase):
         with self.assertRaises(ValueError):
             _ = Money(Decimal("10.00"), "EUR") + Money(Decimal("10.00"), "USD")
 
-    def test_addition_invalid_type_raises_type_error(self) -> None:
+    def test_addition_invalid_type_returns_not_implemented(self) -> None:
+        m = Money(Decimal("10.00"))
         with self.assertRaises(TypeError):
-            _ = Money(Decimal("10.00")) + 5  # type: ignore[operator]
+            _ = m + 5  # type: ignore[operator]
 
     def test_multiplication_both_sides(self) -> None:
         rate = Money(Decimal("25.00"), "EUR")

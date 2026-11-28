@@ -1,4 +1,4 @@
-"""Реализация системы проката оборудования (ДЗ1)."""
+"""Модуль системы проката оборудования (ДЗ1)."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -11,8 +11,8 @@ from typing import Any, Callable, TypeVar, cast
 
 def _require_non_empty(value: str, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{field_name} must be a non-empty string")
-    return value
+        raise ValueError(f"Поле '{field_name}' должно быть непустой строкой.")
+    return value.strip()
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ class Money:
 
     def __post_init__(self) -> None:
         if not isinstance(self.amount, Decimal) or not self.amount.is_finite():
-            raise TypeError("amount must be a finite Decimal")
+            raise TypeError("Поле 'amount' должно быть конечным числом Decimal.")
         _require_non_empty(self.currency, "currency")
 
     def __add__(self, other: object) -> Money:
@@ -30,8 +30,7 @@ class Money:
             return NotImplemented
         if self.currency != other.currency:
             raise ValueError(
-                f"Cannot add amounts in different currencies: "
-                f"{self.currency} and {other.currency}"
+                f"Нельзя складывать суммы в разных валютах: {self.currency} и {other.currency}."
             )
         return Money(self.amount + other.amount, self.currency)
 
@@ -39,7 +38,7 @@ class Money:
         if isinstance(multiplier, bool) or not isinstance(multiplier, int):
             return NotImplemented
         if multiplier < 0:
-            raise ValueError("Multiplier must be a non-negative integer")
+            raise ValueError("Множитель (количество дней) не может быть отрицательным.")
         return Money(self.amount * multiplier, self.currency)
 
     __rmul__ = __mul__
@@ -53,15 +52,13 @@ EQUIPMENT_TYPES: dict[str, type[Equipment]] = {}
 
 class Equipment(ABC):
     def __init__(self, *, equipment_id: str, name: str, daily_rate: Money) -> None:
-        _require_non_empty(equipment_id, "equipment_id")
-        _require_non_empty(name, "name")
+        self._equipment_id = _require_non_empty(equipment_id, "equipment_id")
+        self._name = _require_non_empty(name, "name")
         if not isinstance(daily_rate, Money):
-            raise TypeError("daily_rate must be a Money instance")
-        if daily_rate.amount <= 0:
-            raise ValueError("daily_rate must be positive")
-
-        self._equipment_id = equipment_id
-        self._name = name
+            raise TypeError("Поле 'daily_rate' должно быть экземпляром Money.")
+        if daily_rate.amount <= Decimal("0"):
+            raise ValueError("Дневная ставка должна быть положительной.")
+        
         self._daily_rate = daily_rate
         self._is_available = True
 
@@ -88,26 +85,26 @@ class Equipment(ABC):
     def details(self) -> str:
         return (
             f"{self._name} [{self._equipment_id}] "
-            f"({self.specifications()}) - {self._daily_rate}/day"
+            f"({self.specifications()}) — {self._daily_rate}/day"
         )
 
     def mark_rented(self) -> None:
         if not self._is_available:
-            raise ValueError(f"Equipment {self._equipment_id} is already rented")
+            raise ValueError(f"Оборудование '{self._equipment_id}' уже выдано в прокат.")
         self._is_available = False
 
     def mark_returned(self) -> None:
         if self._is_available:
-            raise ValueError(f"Equipment {self._equipment_id} is not currently rented")
+            raise ValueError(f"Оборудование '{self._equipment_id}' не находится в прокате.")
         self._is_available = True
 
 
 class WarrantyMixin:
     def __init__(self, *, warranty_months: int, **kwargs: Any) -> None:
         if isinstance(warranty_months, bool) or not isinstance(warranty_months, int):
-            raise TypeError("warranty_months must be an integer")
+            raise TypeError("Срок гарантии должен быть целым числом.")
         if warranty_months < 0:
-            raise ValueError("warranty_months must be non-negative")
+            raise ValueError("Срок гарантии не может быть отрицательным.")
         self._warranty_months = warranty_months
         super().__init__(**kwargs)
 
@@ -121,8 +118,7 @@ class WarrantyMixin:
 
 class InventoryTagMixin:
     def __init__(self, *, inventory_tag: str, **kwargs: Any) -> None:
-        _require_non_empty(inventory_tag, "inventory_tag")
-        self._inventory_tag = inventory_tag
+        self._inventory_tag = _require_non_empty(inventory_tag, "inventory_tag")
         super().__init__(**kwargs)
 
     @property
@@ -140,6 +136,8 @@ def register_equipment(kind: str) -> Callable[[E], E]:
     key = _require_non_empty(kind, "kind").strip().lower()
 
     def decorator(cls: E) -> E:
+        if not issubclass(cls, Equipment):
+            raise TypeError("Регистрировать можно только наследников Equipment.")
         EQUIPMENT_TYPES[key] = cls
         return cls
 
@@ -149,8 +147,7 @@ def register_equipment(kind: str) -> Callable[[E], E]:
 @register_equipment("camera")
 class Camera(WarrantyMixin, InventoryTagMixin, Equipment):
     def __init__(self, *, sensor: str, **kwargs: Any) -> None:
-        _require_non_empty(sensor, "sensor")
-        self._sensor = sensor
+        self._sensor = _require_non_empty(sensor, "sensor")
         super().__init__(**kwargs)
 
     @property
@@ -164,8 +161,7 @@ class Camera(WarrantyMixin, InventoryTagMixin, Equipment):
 @register_equipment("laptop")
 class Laptop(InventoryTagMixin, Equipment):
     def __init__(self, *, model: str, **kwargs: Any) -> None:
-        _require_non_empty(model, "model")
-        self._model = model
+        self._model = _require_non_empty(model, "model")
         super().__init__(**kwargs)
 
     @property
@@ -178,11 +174,11 @@ class Laptop(InventoryTagMixin, Equipment):
 
 def create_equipment(kind: str, **kwargs: Any) -> Equipment:
     if not isinstance(kind, str):
-        raise ValueError(f"Unknown equipment type: {kind!r}")
+        raise ValueError("Тип оборудования должен быть строкой.")
     key = kind.strip().lower()
     equipment_cls = EQUIPMENT_TYPES.get(key)
     if equipment_cls is None:
-        raise ValueError(f"Unknown equipment type: {kind!r}")
+        raise ValueError(f"Неизвестный тип оборудования: '{kind}'.")
     return equipment_cls(**kwargs)
 
 
@@ -220,11 +216,14 @@ class Rental:
         start_date: date,
         planned_return_date: date,
     ) -> None:
-        _require_non_empty(rental_id, "rental_id")
+        self._rental_id = _require_non_empty(rental_id, "rental_id")
+        if not isinstance(customer, Customer):
+            raise TypeError("Клиент должен быть экземпляром Customer.")
+        if not isinstance(equipment, Equipment):
+            raise TypeError("Оборудование должно быть экземпляром Equipment.")
         if planned_return_date < start_date:
-            raise ValueError("planned_return_date cannot be earlier than start_date")
+            raise ValueError("Плановая дата возврата не может быть раньше даты начала.")
 
-        self._rental_id = rental_id
         self._customer = customer
         self._equipment = equipment
         self._start_date = start_date
@@ -262,9 +261,9 @@ class Rental:
 
     def close(self, returned_on: date) -> None:
         if self.is_closed:
-            raise ValueError(f"Rental {self._rental_id} is already closed")
+            raise ValueError(f"Прокат '{self._rental_id}' уже закрыт.")
         if returned_on < self._start_date:
-            raise ValueError("returned_on cannot be earlier than start_date")
+            raise ValueError("Фактическая дата возврата не может быть раньше даты начала.")
         self._actual_return_date = returned_on
 
 
@@ -281,12 +280,12 @@ class RentalService:
 
     def register_customer(self, customer: Customer) -> None:
         if customer.customer_id in self._customers:
-            raise ValueError(f"Customer {customer.customer_id} is already registered")
+            raise ValueError(f"Клиент '{customer.customer_id}' уже зарегистрирован.")
         self._customers[customer.customer_id] = customer
 
     def add_equipment(self, equipment: Equipment) -> None:
         if equipment.equipment_id in self._equipment:
-            raise ValueError(f"Equipment {equipment.equipment_id} is already registered")
+            raise ValueError(f"Оборудование '{equipment.equipment_id}' уже добавлено.")
         self._equipment[equipment.equipment_id] = equipment
 
     @log_operation
@@ -299,19 +298,19 @@ class RentalService:
         planned_return_date: date,
     ) -> Rental:
         if rental_id in self._rentals:
-            raise ValueError(f"Rental {rental_id} already exists")
-        if customer_id not in self._customers:
-            raise ValueError(f"Unknown customer: {customer_id}")
-        if equipment_id not in self._equipment:
-            raise ValueError(f"Unknown equipment: {equipment_id}")
-
-        equipment = self._equipment[equipment_id]
+            raise ValueError(f"Прокат '{rental_id}' уже существует.")
+        customer = self._customers.get(customer_id)
+        if customer is None:
+            raise ValueError(f"Клиент '{customer_id}' не найден.")
+        equipment = self._equipment.get(equipment_id)
+        if equipment is None:
+            raise ValueError(f"Оборудование '{equipment_id}' не найдено.")
         if not equipment.is_available:
-            raise ValueError(f"Equipment {equipment_id} is not available")
+            raise ValueError(f"Оборудование '{equipment_id}' недоступно для проката.")
 
         rental = Rental(
             rental_id=rental_id,
-            customer=self._customers[customer_id],
+            customer=customer,
             equipment=equipment,
             start_date=start_date,
             planned_return_date=planned_return_date,
@@ -328,13 +327,14 @@ class RentalService:
         return rental
 
     def get_rental(self, rental_id: str) -> Rental:
-        if rental_id not in self._rentals:
-            raise ValueError(f"Unknown rental: {rental_id}")
-        return self._rentals[rental_id]
+        rental = self._rentals.get(rental_id)
+        if rental is None:
+            raise ValueError(f"Прокат '{rental_id}' не найден.")
+        return rental
 
     def customer_rentals(self, customer_id: str) -> tuple[Rental, ...]:
         if customer_id not in self._customers:
-            raise ValueError(f"Unknown customer: {customer_id}")
+            raise ValueError(f"Клиент '{customer_id}' не найден.")
         return tuple(
             rental
             for rental in self._rentals.values()
@@ -359,5 +359,5 @@ if __name__ == "__main__":
     rental = service.create_rental(
         "R-001", "C-001", "EQ-001", date(2026, 11, 20), date(2026, 11, 23)
     )
-    print(camera.details(), "| Total:", rental.total_cost)
+    print(camera.details(), "| Стоимость:", rental.total_cost)
     print("Camera MRO:", Camera.__mro__)
